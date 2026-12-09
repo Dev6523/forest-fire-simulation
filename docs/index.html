@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D Forest Fire Simulator</title>
+<style>
+:root{color-scheme:dark;--bg:#08131b;--panel:#101f29;--line:#263b48;--muted:#91a7b4;--green:#5bd6a2;--orange:#ff7043}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#e8f0f4;font:14px Inter,system-ui,Segoe UI,sans-serif}
+header{padding:22px 28px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+h1{font-size:20px;margin:0;letter-spacing:.06em}header p{color:var(--muted);margin:6px 0 0;font-size:12px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;padding:16px;max-width:1500px;margin:auto}
+#scene{width:100%;height:min(74vh,720px);min-height:440px;display:block;background:linear-gradient(#b5cbd0 0 54%,#263f37 54%);border:1px solid var(--line);border-radius:10px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+h2{font-size:14px;margin:0 0 18px;letter-spacing:.06em}.muted{color:var(--muted);font-size:12px;line-height:1.5}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:16px 0}
+.stat{background:#172b35;border:1px solid var(--line);border-radius:7px;padding:12px}.stat small{display:block;color:var(--muted);font-size:10px;text-transform:uppercase}.stat b{font-size:22px}
+button,select,input{font:inherit}button{background:#203744;color:#edf6fa;border:1px solid #3a5968;padding:11px 13px;border-radius:6px;cursor:pointer;font-weight:650}button:hover{background:#2c4b5a}.primary{background:#176b52;border-color:#278b6d}.buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:15px 0}
+label{display:block;color:#b9c9d1;font-size:12px;margin:14px 0 6px}input[type=range],select{width:100%}select{background:#172b35;color:white;border:1px solid var(--line);padding:9px;border-radius:5px}
+.row{display:flex;justify-content:space-between;gap:12px}.tag{color:var(--green);font-weight:700;font-size:12px}.legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px;color:var(--muted);font-size:11px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+footer{max-width:1500px;margin:0 auto;padding:0 18px 24px;color:var(--muted);font-size:11px}
+@media(max-width:850px){main{grid-template-columns:1fr}#scene{height:55vh;min-height:350px}}
+</style></head>
+<body>
+<header><div><h1>3D FOREST FIRE SIMULATOR</h1><p>INTERACTIVE BROWSER DEMO · EDUCATIONAL MODEL</p></div><span class="tag">● LIVE SIMULATION</span></header>
+<main><section><canvas id="scene" aria-label="Animated forest fire simulation"></canvas><div class="legend"><span><i class="dot" style="background:#23894e"></i>Healthy</span><span><i class="dot" style="background:#ff673c"></i>Burning</span><span><i class="dot" style="background:#49433e"></i>Burned</span><span>Drag sliders and run the model</span></div></section>
+<aside class="panel"><h2>SIMULATION CONTROL</h2><div class="row"><span class="muted">ENVIRONMENT</span><b class="tag">SYNTHETIC FOREST</b></div><div class="stats"><div class="stat"><small>Healthy</small><b id="healthy">299</b></div><div class="stat"><small>Burning</small><b id="burning">1</b></div><div class="stat"><small>Burned</small><b id="burned">0</b></div><div class="stat"><small>Burned %</small><b id="percent">0%</b></div></div>
+<div class="row muted"><span>STEP</span><b id="step">0</b></div>
+<label for="weather">Weather scenario</label><select id="weather"><option value="1">Moderate conditions</option><option value="1.35">Hot, dry and windy</option><option value=".7">Cool and humid</option></select>
+<label for="wind">Wind strength <span id="windVal">0.50</span></label><input id="wind" type="range" min="0" max="1" step=".05" value=".5">
+<label for="spread">Base spread probability <span id="spreadVal">0.50</span></label><input id="spread" type="range" min=".1" max=".9" step=".05" value=".5">
+<div class="buttons"><button class="primary" id="start">▶ START</button><button id="pause">Ⅱ PAUSE</button><button id="next">NEXT STEP</button><button id="reset">↻ RESTART</button></div>
+<p class="muted" id="status">Ready. Start the simulation to watch fire spread through the forest.</p><hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+<h2>ABOUT THIS MODEL</h2><p class="muted">This browser demo illustrates probabilistic fire spread through a synthetic tree population. Weather and wind controls change the experimental spread probability. It is not a real-world wildfire forecast.</p><p class="muted">The full Python project, source code and dataset are available in the GitHub repository.</p><a href="https://github.com/Dev6523/forest-fire-simulation" style="color:#75d9b1">View source code ↗</a></aside></main>
+<footer>Educational simulation · Synthetic forest · Results vary with the selected settings · Not for emergency or safety decisions.</footer>
+<script>
+(()=>{
+const canvas=document.getElementById('scene'),ctx=canvas.getContext('2d'),N=300;
+let trees=[],step=0,running=false,timer=null,wind=.5,spread=.5,weather=1;
+function rng(i){let x=Math.sin(i*127.1+42)*43758.5453;return x-Math.floor(x)}
+function init(){trees=Array.from({length:N},(_,i)=>({x:rng(i+1),y:rng(i+700),state:0,age:0}));trees[150].state=1;step=0;update();draw()}
+function size(){let d=window.devicePixelRatio||1,r=canvas.getBoundingClientRect();canvas.width=r.width*d;canvas.height=r.height*d;ctx.setTransform(d,0,0,d,0,0);draw()}
+function update(){let b=trees.filter(t=>t.state===2).length,f=trees.filter(t=>t.state===1).length;document.getElementById('healthy').textContent=N-b-f;document.getElementById('burning').textContent=f;document.getElementById('burned').textContent=b;document.getElementById('percent').textContent=(b/N*100).toFixed(1)+'%';document.getElementById('step').textContent=step}
+function tick(){let next=trees.map(t=>({...t}));trees.forEach((t,i)=>{if(t.state===1){next[i].age++;if(next[i].age>=3)next[i].state=2;trees.forEach((q,j)=>{if(q.state!==0||i===j)return;let dx=q.x-t.x,dy=q.y-t.y,d=Math.hypot(dx,dy);if(d<.105){let downwind=Math.max(0,1+wind*(dx*.8-dy*.2)/Math.max(d,.001));let p=Math.min(.92,spread*weather*(1-d/.12)*downwind*.8);if(rng(i*1000+j*17+step*97)<p)next[j].state=1}})}});trees=next;step++;update();draw();if(!trees.some(t=>t.state===1)){stop();document.getElementById('status').textContent='Fire extinguished. Restart to run another experiment.'}}
+function start(){if(running)return;running=true;document.getElementById('status').textContent='Simulation running…';timer=setInterval(tick,450)}
+function stop(){running=false;clearInterval(timer);timer=null}
+function draw(){let w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;ctx.clearRect(0,0,w,h);let g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,'#b8cdd0');g.addColorStop(.52,'#d0d6c6');g.addColorStop(.53,'#496b4d');g.addColorStop(1,'#173b2d');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+ctx.fillStyle='rgba(30,70,48,.35)';ctx.beginPath();ctx.moveTo(0,h*.65);for(let x=0;x<=w;x+=30)ctx.lineTo(x,h*.55+Math.sin(x*.013)*22);ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.fill();
+let sorted=[...trees].sort((a,b)=>a.y-b.y);sorted.forEach(t=>{let x=35+t.x*(w-70),y=h*.2+t.y*h*.68,scale=.55+t.y*.65,r=10*scale,col=t.state===1?'#ff6237':t.state===2?'#49423b':'#23894e';ctx.fillStyle='#594634';ctx.fillRect(x-2*scale,y,4*scale,12*scale);for(let k=0;k<3;k++){ctx.beginPath();ctx.moveTo(x,y-r*2.7+k*r*.75);ctx.lineTo(x-r*(1-k*.17),y+k*r*.45);ctx.lineTo(x+r*(1-k*.17),y+k*r*.45);ctx.closePath();ctx.fillStyle=t.state===0?['#176e3d','#20884b','#2c9a55'][k]:col;ctx.fill()}if(t.state===1){ctx.fillStyle='#ffb13b';ctx.beginPath();ctx.moveTo(x,y-r*2.5);ctx.quadraticCurveTo(x-r*.7,y-r*1.2,x,y-r*.5);ctx.quadraticCurveTo(x+r*.7,y-r*1.2,x,y-r*2.5);ctx.fill()}})}
+document.getElementById('start').onclick=start;document.getElementById('pause').onclick=()=>{stop();document.getElementById('status').textContent='Paused.'};document.getElementById('next').onclick=()=>{stop();tick()};document.getElementById('reset').onclick=()=>{stop();init();document.getElementById('status').textContent='Reset complete.'};
+document.getElementById('wind').oninput=e=>{wind=+e.target.value;document.getElementById('windVal').textContent=wind.toFixed(2)};document.getElementById('spread').oninput=e=>{spread=+e.target.value;document.getElementById('spreadVal').textContent=spread.toFixed(2)};document.getElementById('weather').onchange=e=>weather=+e.target.value;window.addEventListener('resize',size);init();size();
+})();
+</script></body></html>
