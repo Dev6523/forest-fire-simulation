@@ -1,13 +1,39 @@
 """Select an environment, run the common fire model, and export analysis."""
 
+from pathlib import Path
 from typing import Optional
 
 import config
+import pandas as pd
 from analysis import AnalysisReport, analyze_simulation, print_analysis_summary
 from environment import RealWorldEnvironment, SyntheticEnvironment
 from fire_simulation import FireSimulation
 from forest import ForestData
 from visualization import plot_forest, run_animation, select_environment_mode
+
+WEATHER_COLUMNS = ("temp", "RH", "wind", "rain")
+WEATHER_DATASET_PATH = (
+    Path(__file__).resolve().parent / "data" / "raw" / "forestfires.csv"
+)
+
+
+def _load_weather_profile() -> dict[str, float]:
+    """Load the four weather values from the first CSV row."""
+    weather_data = pd.read_csv(
+        WEATHER_DATASET_PATH,
+        usecols=list(WEATHER_COLUMNS),
+    )
+    if 0 not in weather_data.index:
+        raise ValueError("Weather CSV contains no row at index 0.")
+    try:
+        return {
+            column: float(weather_data.loc[0, column])
+            for column in WEATHER_COLUMNS
+        }
+    except (TypeError, ValueError) as error:
+        raise ValueError(
+            "Weather CSV row 0 must contain numeric temp, RH, wind, and rain values."
+        ) from error
 
 
 def _create_environment(mode: str) -> ForestData:
@@ -39,11 +65,19 @@ def main(environment_mode: Optional[str] = None) -> AnalysisReport:
     if environment_mode not in ("SYNTHETIC", "REAL_WORLD"):
         raise ValueError("Environment mode must be SYNTHETIC or REAL_WORLD.")
 
+    weather_profile = _load_weather_profile()
     forest = _create_environment(environment_mode)
     tree_heights = forest.trees["height"]
     print("3D Forest Fire Spread Simulation")
     print("---------------------------------")
     print("Forest initialized successfully")
+    print(
+        "Weather profile (CSV row 0): "
+        + ", ".join(
+            f"{column}={weather_profile[column]:g}"
+            for column in WEATHER_COLUMNS
+        )
+    )
     print(f"Environment: {forest.environment_mode.replace('_', ' ').title()}")
     print(f"Number of trees: {len(forest.trees)}")
     print(f"Forest size: {forest.width:g} x {forest.depth:g} m")
@@ -79,6 +113,7 @@ def main(environment_mode: Optional[str] = None) -> AnalysisReport:
         initial_fire_tree=config.INITIAL_FIRE_TREE,
         random_seed=config.RANDOM_SEED,
         max_steps=config.MAX_STEPS,
+        weather_profile=weather_profile,
     )
     print(
         f"Wind: {simulation.wind_direction:g} degrees "

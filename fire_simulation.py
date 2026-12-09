@@ -1,7 +1,7 @@
 """Reproducible, discrete-time fire spread across the forest tree array."""
 
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Dict, List, Mapping, Optional, Tuple, Union
 
 import numpy as np
 
@@ -9,6 +9,7 @@ import config
 from forest import BURNED, BURNING, HEALTHY, ForestData
 
 Number = Union[int, float, np.integer, np.floating]
+WEATHER_PROFILE_FIELDS = ("temp", "RH", "wind", "rain")
 
 
 @dataclass
@@ -36,6 +37,35 @@ def _is_finite_number(value: object) -> bool:
         and isinstance(value, (int, float, np.integer, np.floating))
         and bool(np.isfinite(value))
     )
+
+
+def _calculate_weather_multiplier(
+    weather_profile: Optional[Mapping[str, Number]],
+) -> float:
+    """Validate a fixed weather profile and calculate its bounded multiplier."""
+    if weather_profile is None:
+        return 1.0
+    if not isinstance(weather_profile, Mapping) or set(weather_profile) != set(
+        WEATHER_PROFILE_FIELDS
+    ):
+        raise ValueError(
+            "weather_profile must contain exactly temp, RH, wind, and rain."
+        )
+    values = {}
+    for field in WEATHER_PROFILE_FIELDS:
+        value = weather_profile[field]
+        if not _is_finite_number(value):
+            raise ValueError(f"weather_profile[{field!r}] must be a finite number.")
+        values[field] = float(value)
+
+    multiplier = (
+        1.0
+        + 0.01 * (values["temp"] - 20.0)
+        - 0.005 * (values["RH"] - 50.0)
+        + 0.04 * (values["wind"] - 4.0)
+        - 0.1 * values["rain"]
+    )
+    return float(np.clip(multiplier, 0.5, 1.5))
 
 
 def _validate_simulation_settings(
@@ -158,6 +188,7 @@ class FireSimulation:
         initial_fire_tree: Optional[int] = config.INITIAL_FIRE_TREE,
         random_seed: int = config.RANDOM_SEED,
         max_steps: int = config.MAX_STEPS,
+        weather_profile: Optional[Mapping[str, Number]] = None,
     ) -> None:
         _validate_simulation_settings(
             base_spread_probability,
@@ -181,6 +212,7 @@ class FireSimulation:
         self.wind_strength = float(wind_strength)
         self.random_seed = int(random_seed)
         self.max_steps = int(max_steps)
+        self._weather_multiplier = _calculate_weather_multiplier(weather_profile)
 
         self._random = np.random.default_rng(self.random_seed)
         self._burning_steps = np.zeros(len(self.trees), dtype=np.int32)
@@ -262,10 +294,13 @@ class FireSimulation:
         )
         wind_alignment = np.clip(wind_alignment, -1.0, 1.0)
 
-        # P = clip(base probability × distance factor × max(0, 1 + strength × alignment)).
+        # Clip the distance, wind, and fixed experimental weather factors together.
         wind_factor = np.maximum(0.0, 1.0 + self.wind_strength * wind_alignment)
         probability = np.clip(
-            self.base_spread_probability * distance_factor * wind_factor,
+            self.base_spread_probability
+            * distance_factor
+            * wind_factor
+            * self._weather_multiplier,
             0.0,
             1.0,
         )
@@ -400,6 +435,7 @@ def run_simulation(
     initial_fire_tree: Optional[int] = config.INITIAL_FIRE_TREE,
     random_seed: int = config.RANDOM_SEED,
     max_steps: int = config.MAX_STEPS,
+    weather_profile: Optional[Mapping[str, Number]] = None,
 ) -> SimulationResult:
     """Convenience function to construct and run a fire simulation."""
     simulation = FireSimulation(
@@ -412,5 +448,6 @@ def run_simulation(
         initial_fire_tree=initial_fire_tree,
         random_seed=random_seed,
         max_steps=max_steps,
+        weather_profile=weather_profile,
     )
     return simulation.run()
