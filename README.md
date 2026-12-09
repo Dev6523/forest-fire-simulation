@@ -83,10 +83,10 @@ This simple projection is intended only for small regions (up to 20 km across).
 Elevation is bilinearly interpolated from the supplied grid for each tree's
 ground position.
 
-**Only the elevation terrain is real-world source data.** Individual tree
-locations, tree heights, vegetation density, wind settings, fire, flames, and
-smoke are generated or configured for this simulation; they are not a survey
-of actual forest vegetation or weather.
+**Only the elevation terrain and the selected weather row are source data.**
+Individual tree locations, tree heights, vegetation density, fire, flames,
+and smoke remain simulated. The weather profile is read from row 0 of
+`data/raw/forestfires.csv`.
 
 The optional preparation script can create another local elevation grid. It
 needs internet access only while querying USGS; the resulting CSV can then be
@@ -119,9 +119,16 @@ For each eligible source/candidate pair, the model uses:
 distance_factor = max(0, 1 - distance_3d / MAX_SPREAD_DISTANCE)
 wind_alignment = dot(wind_direction, horizontal_direction_to_candidate)
 wind_factor = max(0, 1 + WIND_STRENGTH * wind_alignment)
+weather_multiplier = clip(
+    1 + 0.01*(temp - 20) - 0.005*(RH - 50)
+      + 0.04*(wind - 4) - 0.1*rain,
+    0.5,
+    1.5
+)
 
 spread_probability = clip(
-    BASE_SPREAD_PROBABILITY * distance_factor * wind_factor,
+    BASE_SPREAD_PROBABILITY * distance_factor * wind_factor
+      * weather_multiplier,
     0,
     1
 )
@@ -131,9 +138,10 @@ The two wind direction vectors in the dot product are normalized. Alignment is
 `+1` directly downwind, `0` perpendicular, and `-1` directly upwind. The
 configured direction describes where the wind carries fire: `0°` East, `90°`
 North, `180°` West, and `270°` South. A seeded NumPy random generator decides
-whether each candidate ignites. The model is intentionally simple and does not
-include atmospheric physics, fuel moisture, slope-driven spread, or real-time
-weather.
+whether each candidate ignites. The selected weather profile is fixed for the
+entire run. Its multiplier is an experimental heuristic, not scientifically
+calibrated; the model does not include atmospheric physics, fuel moisture,
+slope-driven spread, or real-time weather updates.
 
 ## 3D visualization and controls
 

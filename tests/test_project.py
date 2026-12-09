@@ -190,6 +190,46 @@ class FireSimulationTests(unittest.TestCase):
         )[0]
         self.assertEqual(vertical_probability, 0.0)
 
+    def test_weather_profile_modulates_probability_and_is_fixed(self):
+        forest = self.small_forest()
+        weather_profile = {"temp": 30.0, "RH": 40.0, "wind": 6.0, "rain": 0.2}
+        simulation = FireSimulation(
+            forest,
+            base_spread_probability=0.5,
+            max_spread_distance=1.0,
+            wind_strength=0.0,
+            initial_fire_tree=0,
+            weather_profile=weather_profile,
+        )
+        probability = simulation.calculate_spread_probabilities(
+            0,
+            np.array([1], dtype=np.intp),
+        )[0]
+        self.assertAlmostEqual(probability, 0.45 * 1.21)
+
+        weather_profile["temp"] = 100.0
+        self.assertAlmostEqual(
+            simulation.calculate_spread_probabilities(
+                0,
+                np.array([1], dtype=np.intp),
+            )[0],
+            probability,
+        )
+
+    def test_missing_weather_profile_preserves_existing_probability(self):
+        simulation = FireSimulation(
+            self.small_forest(),
+            base_spread_probability=0.5,
+            max_spread_distance=1.0,
+            wind_strength=0.0,
+            initial_fire_tree=0,
+        )
+        probability = simulation.calculate_spread_probabilities(
+            0,
+            np.array([1], dtype=np.intp),
+        )[0]
+        self.assertAlmostEqual(probability, 0.45)
+
     def test_reproducibility_termination_and_step_limit(self):
         first = run_simulation(self.forest, random_seed=42)
         second = run_simulation(self.forest, random_seed=42)
@@ -514,9 +554,9 @@ class VisualizationAndAnalysisTests(unittest.TestCase):
                 "Mount Hood National Forest, near Government Camp, Oregon",
             )
             self.assertEqual(list(report.history.columns), HISTORY_COLUMNS)
-            self.assertEqual(report.summary["total_burned"], 13)
+            self.assertEqual(report.summary["total_burned"], 12)
             self.assertEqual(report.summary["maximum_burning_at_once"], 7)
-            self.assertEqual(report.summary["total_steps"], 24)
+            self.assertEqual(report.summary["total_steps"], 19)
             self.assertEqual(report.summary["termination_reason"], "FIRE_EXTINGUISHED")
             summary_csv = pd.read_csv(
                 output_directory / "fire_simulation_summary.csv"
@@ -614,6 +654,59 @@ class RealWorldDataPreparationTests(unittest.TestCase):
                         output_path,
                     )
             fetch.assert_not_called()
+
+
+class WeatherIntegrationTests(unittest.TestCase):
+    def test_weather_loader_selects_row_zero_and_only_required_columns(self):
+        weather_data = pd.DataFrame(
+            {
+                "temp": [8.2, 20.0],
+                "RH": [51, 40],
+                "wind": [6.7, 4.0],
+                "rain": [0.0, 0.2],
+                "area": [0.0, 1.0],
+            }
+        )
+        with patch.object(main.pd, "read_csv", return_value=weather_data) as reader:
+            profile = main._load_weather_profile()
+
+        reader.assert_called_once_with(
+            main.WEATHER_DATASET_PATH,
+            usecols=["temp", "RH", "wind", "rain"],
+        )
+        self.assertEqual(
+            profile,
+            {"temp": 8.2, "RH": 51.0, "wind": 6.7, "rain": 0.0},
+        )
+
+    def test_main_prints_and_passes_weather_profile(self):
+        weather_profile = {
+            "temp": 30.0,
+            "RH": 40.0,
+            "wind": 6.0,
+            "rain": 0.2,
+        }
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            with patch.object(config, "ENABLE_ANIMATION", False), \
+                    patch.object(config, "RESULTS_DIR", temporary_directory), \
+                    patch.object(
+                        main,
+                        "_load_weather_profile",
+                        return_value=weather_profile,
+                    ), \
+                    patch.object(
+                        main,
+                        "FireSimulation",
+                        wraps=FireSimulation,
+                    ) as factory, \
+                    patch.object(main, "plot_forest"), \
+                    patch("builtins.print") as printed:
+                main.main("SYNTHETIC")
+
+        self.assertEqual(factory.call_args.kwargs["weather_profile"], weather_profile)
+        printed.assert_any_call(
+            "Weather profile (CSV row 0): temp=30, RH=40, wind=6, rain=0.2"
+        )
 
 
 if __name__ == "__main__":
